@@ -14,6 +14,12 @@ requests
 firebase-admin>=6.5
 google-genai>=1.0      # Gemini (LLM 요약·Agent 안내문·RAG 임베딩)
 pillow                 # 사진 밝기 점검
-pypdf>=4              # RAG: 법령·매뉴얼 PDF 읽기
+pypdf>=4              # RAG: 법령·매뉴얼 PDF 읽기 (PyPDFLoader 내부)
+langchain-core>=0.3       # RAG: Document · Embeddings
+langchain-community>=0.3  # RAG: PyPDFLoader
+langchain-text-splitters>=0.3  # RAG: RecursiveCharacterTextSplitter
+langchain-chroma>=0.2     # RAG: Chroma 벡터DB
+chromadb>=0.5
+reportlab                # scripts/md_to_pdf.py (md → PDF 변환, 선택)
 apscheduler>=3.10        # 운행 시작 지연 알림 스케줄러 (main.py)
 ultralytics==8.4.182     # YOLO 추론. 서버 PC 에 설치된 버전과 같게 고정

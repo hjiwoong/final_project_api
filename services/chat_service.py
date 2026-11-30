@@ -7,8 +7,8 @@ services/chat_service.py — 안전 안내 챗봇  (AI ③ RAG 확장)
 
 바뀐 점
    - 답변 근거: 코드 안 _FAQ 목록 → knowledge/ 문서 전체(RAG 검색)
-       · 법령 PDF, 기관 안전 매뉴얼 PDF, 대응 수칙, 앱 이용 안내(04_앱_이용_안내.md)
-       · FAQ 를 고치려면 코드가 아니라 knowledge/04_앱_이용_안내.md 를 고치면 된다
+       · 법령 PDF, 기관 안전 매뉴얼 PDF, 대응 수칙, 앱 이용 안내(04_앱_이용_안내.pdf)
+       · FAQ 를 고치려면 코드가 아니라 knowledge/_md_원본/04_앱_이용_안내.md 를 고치고 scripts/md_to_pdf.py 를 실행하면 된다
    - LLM: OpenAI gpt-4o-mini → Gemini (무료) · 이전 대화(history) 6턴까지 함께 보냄
    - 사용자 상황: 신고 현황 → 학부모는 내 아이 버스의 진행 중 경고·오늘 결석 여부,
                   관리자는 처리 안 된 경고 (아이 이름은 Gemini 로 보내지 않음)

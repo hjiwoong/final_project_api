@@ -157,7 +157,7 @@ python -m unittest discover tests
 | 결석 | `ATTENDANCE_FILE_RETENTION_DAYS` | 결석 사유 첨부 보관 기간 (없으면 `IMAGE_RETENTION_DAYS`, 기본 `14`일) |
 | 푸시 | `FIREBASE_SERVICE_ACCOUNT_FILE` 또는 `GOOGLE_APPLICATION_CREDENTIALS`, `FCM_ANDROID_CHANNEL_ID` | Firebase 서비스 계정 JSON 경로(반드시 지정), Android 알림 채널(`safety_alerts`) |
 | AI | `GEMINI_API_KEY`(또는 `GOOGLE_API_KEY`), `GEMINI_MODEL`, `GEMINI_EMBED_MODEL`, `GEMINI_EMBED_DIM`, `GEMINI_TIMEOUT_SEC`, `LLM_ENABLED`, `LLM_SEND_IMAGE`, `RAG_ENABLED`, `CHAT_ENABLED`, `AGENT_LLM_GUIDANCE`, `AGENT_ESCALATE_DARK`, `DARK_BRIGHTNESS_THRESHOLD` | 'AI 연계' 절 참고 |
-| AI | `RAG_KNOWLEDGE_DIR`, `RAG_INDEX_FILE` | 지식 문서 폴더(`knowledge`), 임베딩 저장 파일(`rag_index.json`) |
+| AI | `RAG_KNOWLEDGE_DIR`, `RAG_CHROMA_DIR` | 지식 PDF 폴더(`knowledge`), Chroma 벡터DB 저장 폴더(`chroma_db`) |
 | AI | `INSTITUTION_PHONE` | 챗봇이 안내하는 기관 연락처 (시연용 `010-0000-0000`) |
 | 기타 | `RELOAD` | `1`이면 코드 변경 시 자동 재시작 (개발용) |
 
@@ -388,7 +388,7 @@ Android 13 이상에서는 앱의 알림 권한을 허용해야 합니다. iOS�
 | 기능 | 파일 | 동작 |
 |---|---|---|
 | LLM 요약 | `services/llm_service.py` | 경고 생성 시 템플릿 요약을 저장하고, 응답 후 백그라운드에서 Gemini 문장(감지 위치·확인할 곳)을 덧붙여 `alert.llm_summary` 갱신 + SSE 전송. 첫 줄(인원 수)은 서버가 고정해 LLM이 숫자를 바꿀 수 없음 |
-| RAG 대응 수칙 | `services/rag_service.py`, `routers/rag.py`, `knowledge/` (.md·.txt·.pdf) | 법령 PDF·기관 안전 매뉴얼 PDF·대응 수칙·앱 안내 문서를 Gemini 임베딩으로 검색해 근거(파일·쪽 번호)와 함께 상황별 해결 방법 중심으로 답변 |
+| RAG 대응 수칙 | `services/rag_service.py`, `routers/rag.py`, `knowledge/` (.pdf) | 법령 PDF·기관 안전 매뉴얼 PDF·대응 수칙·앱 안내 PDF를 LangChain(PyPDFLoader·TextSplitter) + Chroma + Gemini 임베딩으로 검색해 근거(파일·쪽 번호)와 함께 상황별 해결 방법 중심으로 답변 |
 | Agent 경고 판단 | `services/agent_service.py` | `judge()` 결과에 사진 밝기를 더해 최종 등급·재촬영 요청·기사 안내문 결정. 등급은 올리기만 함(어두운 종점 사진은 '정상' 대신 '확인 필요') |
 | 챗봇 | `services/chat_service.py`, `routers/chat.py` | 같은 지식 문서로 여러 턴 대화, 사용자 상황(진행 중 경고·오늘 결석) 반영, 규정 반복 대신 상황별 해결 방법과 기관 연락처(`INSTITUTION_PHONE`) 안내, '아이가 안 내렸다' 같은 급한 표현에는 119·즉시 확인 안내를 고정으로 먼저 붙임 |
 | 공용 클라이언트 | `services/gemini_client.py` | `google-genai` SDK 호출, JSON 응답 파싱, 임베딩 |
@@ -418,16 +418,22 @@ DARK_BRIGHTNESS_THRESHOLD=60
 INSTITUTION_PHONE=010-0000-0000      # 시연용 임시 번호
 ```
 
-### 지식 문서 (`knowledge/`)
+### 지식 문서 (`knowledge/`) — LangChain + Chroma, PDF 전용
 
-| 형식 | 자르는 단위 | 출처 표시 |
+```
+PDF → PyPDFLoader(쪽 단위) → RecursiveCharacterTextSplitter(700자, 겹침 100)
+    → Gemini 임베딩(gemini-embedding-2, 768차원) → Chroma(chroma_db/, 코사인)
+질문 → Chroma 유사도 검색 상위 3~4개 → 그 조각만 Gemini 에 근거로 전달 → 출처(파일명 p.쪽 · 조문) 표시
+```
+
+| 문서 | 자르는 기준 (우선순위) | 출처 표시 |
 |---|---|---|
-| `.md` / `.txt` | `## 소제목` (첫 줄 `# 제목`, `출처:` 줄) | 파일 이름 · 출처 줄 |
-| 법령 `.pdf` | `제○조(…)` 조문 단위 (자동 인식) | `도로교통법.pdf p.12` |
-| 매뉴얼 `.pdf` | `❑`·`❍` 제목 단위 (예: `운전자 매뉴얼 · 하차 시`), 제목 기호가 없으면 쪽 단위. 그림만 있는 쪽은 건너뜀 | `기관_안전매뉴얼.pdf p.3` |
+| 법령 `.pdf` | `제○조(…)` 조문 앞 | `도로교통법.pdf p.12` · `제53조(…)` |
+| 매뉴얼 `.pdf` | `❑`·`□`·`■` 큰 제목, `❍`·`○` 작은 제목 앞 → 문단 → 줄 | `표준매뉴얼.pdf p.3` · `하차 시` |
 
-- 하위 폴더도 읽습니다. `_`로 시작하는 파일과 `README`는 읽지 않습니다.
-- 법령 PDF: 국가법령정보센터(law.go.kr)에서 법령을 열고 **저장 → PDF**. 전체 법령은 조각이 많아 처음 임베딩이 오래 걸리므로, 필요하면 해당 조문만 선택해 저장하세요.
-- `.hwp` 매뉴얼은 한글에서 **PDF로 저장**해서 넣습니다. 스캔 이미지 PDF는 글자를 읽지 못하므로 OCR 후 넣어야 합니다.
-- 문서를 추가·수정하면 다음 검색 때 **바뀐 조각만** 새로 임베딩해 `rag_index.json`에 더합니다 (무료 한도 초과(429) 시 자동 재시도).
-- `02_미하차_대응수칙.md`는 공식 매뉴얼 근거와 서비스 운영 규칙을 항목마다 `[근거: …]`로 구분합니다. 기관 자체 매뉴얼이 있으면 그 PDF를 넣고, 충돌하는 항목은 기관 매뉴얼에 맞춰 고치세요.
+- **PDF 만 읽습니다.** `.md`·`.hwp`·`.docx`는 PDF 로 저장해서 넣으세요. `_`로 시작하는 파일·폴더는 읽지 않습니다.
+- 기존 md 문서(`knowledge/_md_원본/`)는 `python scripts/md_to_pdf.py`로 PDF 로 바꿔 둡니다 (`## 소제목` → `■ 소제목`). md 를 고쳤으면 이 명령을 다시 실행하세요.
+- 법령 PDF: 국가법령정보센터(law.go.kr)에서 법령을 열고 **저장 → PDF**. 필요한 조문만 선택해 저장하면 첫 임베딩이 빠릅니다. 스캔 이미지 PDF는 OCR 후 넣어야 합니다.
+- 조각 id = 내용 해시라서, 문서를 추가·수정하면 다음 검색 때 **바뀐 조각만** 새로 임베딩하고 없어진 조각은 Chroma 에서 지웁니다. 처음부터 다시 만들려면 `chroma_db/` 폴더를 지우면 됩니다.
+- API 키가 없거나 한도 초과(429)로 실패하면 같은 PDF 조각에서 글자 매칭 검색으로 대체합니다 (`mode: mock-fallback`).
+- `02_미하차_대응수칙.pdf`(원본 `_md_원본/02_미하차_대응수칙.md`)는 공식 매뉴얼 근거와 서비스 운영 규칙을 항목마다 `[근거: …]`로 구분합니다. 기관 자체 매뉴얼이 있으면 그 PDF를 넣고, 충돌하는 항목은 기관 매뉴얼에 맞춰 고치세요.
