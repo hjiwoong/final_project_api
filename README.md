@@ -12,6 +12,12 @@
 
 > AI 판정은 기사의 하차 확인 의무를 대신하지 않는 보조 수단입니다. 판정 결과와 관계없이 기사가 차량 내부를 직접 확인해야 운행이 종료됩니다.
 
+## 시스템 구성
+
+<p align="center"><img src="docs/images/architecture.jpg" width="900" alt="시스템 아키텍처"></p>
+
+<p align="center"><img src="docs/images/service-flow.jpg" width="900" alt="서비스 흐름도"></p>
+
 ## 주요 기능
 
 | 사용자 | 기능 |
@@ -19,6 +25,14 @@
 | 기사 (앱) | 배정 버스·출발 예정 시각 확인, 운행 시작, 탑승 지도에서 정류장별 승차 완료 기록, 승차·종점 사진 촬영 → 인원 판정, 재촬영, 안전 확인 후 운행 종료, 운행 이력·출결 확인(결석 사유·첨부 보기), 알림·AI 대응 안내 |
 | 학부모 (앱) | 회원가입 약관 동의, 자녀 연결 요청, 자녀 통학 위치 등록, 결석 신청(날짜·기간, 사유·첨부, 신청 즉시 반영), 버스 운행 상태·실시간 위치, 오늘 승하차 시각·승하차 기록 달력, 미하차·운행 시작·종료·미출발 알림, 경고 상세·AI 대응 수칙, AI 챗봇, 계정 삭제 |
 | 관리자 (웹) | 대시보드(요약 카드별 목록 미리보기, 알림 지연 포함), 출결 관리(월별 달력, 날짜별 결석·사유·첨부), 경고·운행 실시간 확인과 처리, 자녀 연결 승인, 학생·보호자 관리, 기사 계정 등록, 버스·배정·출발 예정 시각 관리 |
+
+### 관리자 웹 화면
+
+| 대시보드 | 경고 관리 |
+|:---:|:---:|
+| <img src="docs/images/admin-dashboard.jpg" width="420" alt="대시보드"> | <img src="docs/images/admin-alerts.jpg" width="420" alt="경고 관리"> |
+| **경고 상세·조치 이력** | **운행 상세** |
+| <img src="docs/images/admin-alert-detail.jpg" width="420" alt="경고 상세"> | <img src="docs/images/admin-trip-detail.jpg" width="420" alt="운행 상세"> |
 
 ## 결과 요약
 
@@ -53,6 +67,12 @@
 | 알림 | Firebase Cloud Messaging(`firebase-admin`), SSE(`/stream/events`) |
 | 위치 | 네이버 클라우드 Geocoding·지역 검색 API, Fernet 암호화 |
 | 배포 | ngrok (팀원 PC의 서버를 외부 HTTPS 주소로 공개) |
+
+## 데이터베이스 구조
+
+<p align="center"><img src="docs/images/erd.jpg" width="900" alt="ERD"></p>
+
+계정·학생/보호자·버스/운행·경고/알림 4개 영역, 18개 테이블로 구성됩니다.
 
 ## 폴더 구조
 
@@ -162,6 +182,12 @@ python -m unittest discover tests
 | 기타 | `RELOAD` | `1`이면 코드 변경 시 자동 재시작 (개발용) |
 
 ## 사람 검출 모델
+
+| 휴대폰 거치대 (헤드레스트 고정) | 촬영 각도 |
+|:---:|:---:|
+| <img src="docs/images/camera-mount.jpg" width="400" alt="휴대폰 거치대"> | <img src="docs/images/shooting-angle.jpg" width="400" alt="촬영 각도"> |
+
+운전석·조수석 헤드레스트에 고정한 휴대폰이 30~40° 아래로 2·3·4열을 내려다보며, 탑승 완료와 종점 하차 때 두 번 촬영합니다.
 
 서비스는 팀원이 시연 차량에서 직접 촬영한 사진으로 YOLO26s를 전이학습한 `weights/bus_person_k5_final_26s_1109_0926.pt`(k5, 최종 모델) **하나로** 사람을 셉니다. 같은 Test 66장 기준 인원 정확 일치율 0.833, 재현율 0.895로 이전 모델(k1~k4) 중 미하차 경고 누락이 가장 적었습니다. 사람 판정 신뢰도는 성능 평가와 같은 `0.1`을 씁니다. 학습 기록은 W&B `bus-safety-detection` 프로젝트에 있고, 자세한 수치는 노션의 AI 성능 평가 보고서를 참고하세요.
 
